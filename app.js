@@ -154,7 +154,8 @@ function ownLead(sold, gain) {
 const twinSay = t => t.off ? `Заказ ${t.oid} записан ${F.dmy(t.date)} и отменён. Его можно вернуть в списке.` : `Заказ ${t.oid} уже записан ${F.dmy(t.date)}${t.price ? ` по цене ${t.price}` : ''}. Цену можно поменять в списке.`;
 const delLead = id => { const o = findLead(id); return attempt(() => saveLead({ ...o, del: 1 }), 'Лид удалён', 'Вернуть', () => attempt(() => saveLead({ ...o, del: null }), 'Лид возвращён')); };
 document.addEventListener('submit', e => { if (e.target.id === 'lead-form') { e.preventDefault(); addLead(); } });
-const bulkHint = () => { const b = bulk($('#bulk').value, +$('#bulk-p').value); $('#bulk-n').textContent = b.fresh.length || b.old ? `Новых: ${leadN(b.fresh.length)}, ${F.money(b.sum)}${b.old ? `. Уже записаны: ${b.old}` : ''}` : ''; };
+const bulkDays = l => { const d = l.map(x => x.date).filter(Boolean).sort(); return d.length ? `. Даты из списка: ${d[0] === d.at(-1) ? F.dm(d[0]) : F.dm(d[0]) + ' – ' + F.dm(d.at(-1))}` : ''; };
+const bulkHint = () => { const b = bulk($('#bulk').value, +$('#bulk-p').value); $('#bulk-n').textContent = b.fresh.length || b.old ? `Новых: ${leadN(b.fresh.length)}, ${F.money(b.sum)}${b.old ? `. Уже записаны: ${b.old}` : ''}${bulkDays(b.fresh)}` : ''; };
 document.addEventListener('input', e => { if (/^bulk/.test(e.target.id)) bulkHint(); });
 // Список, вставленный в поле одного ID, открываем в окне списка
 document.addEventListener('paste', e => { if (e.target.id !== 'lead-id') return; const t = e.clipboardData?.getData('text') || ''; if (L.leadList(t, 1, L.tiers(st)).length > 1 && /\n./.test(t.trim())) { e.preventDefault(); show('leadbulk', { text: t }); bulkHint(); } });
@@ -289,10 +290,10 @@ const FORM = {
     },
   },
   leadbulk: {
-    html: ({ text = '' }) => ['Лиды списком', `<label class="f">ID заказов<textarea id="bulk" name="text" rows="8" required placeholder="Каждый ID с новой строки или через пробел">${esc(text)}</textarea></label><label class="f">Цена<select id="bulk-p" name="price">${L.tiers(st).map(([p, g]) => `<option value="${p}"${p === L.tierDef(st) ? ' selected' : ''}>${p}, заработок ${M(g)}</option>`).join('')}</select></label>${dateF('date', ui.lead.date || today(), 'Дата')}<p class="dim">Если заказ дороже, напишите цену после ID, например: 55012 1940. Цену можно поправить и потом, в списке.</p><p id="bulk-n" role="status"></p>`, null, 'Записать'],
+    html: ({ text = '' }) => ['Лиды списком', `<label class="f">ID заказов<textarea id="bulk" name="text" rows="8" required placeholder="ID с новой строки или сообщения из чата">${esc(text)}</textarea></label><label class="f">Цена<select id="bulk-p" name="price">${L.tiers(st).map(([p, g]) => `<option value="${p}"${p === L.tierDef(st) ? ' selected' : ''}>${p}, заработок ${M(g)}</option>`).join('')}</select></label>${dateF('date', ui.lead.date || today(), 'Дата')}<p class="dim">Сообщения из чата вида [21.12.2026 9:24] запишутся на свои дату и время. Если заказ дороже, напишите цену после ID, например: 55012 1940. Цену можно поправить и потом, в списке.</p><p id="bulk-n" role="status"></p>`, null, 'Записать'],
     async save(d) {
       const b = bulk(d.text, +d.price); if (!b.fresh.length) fail(b.old ? 'Все эти заказы уже записаны.' : 'Вставьте хотя бы один ID.'); if (b.fresh.length > 300) fail('За один раз можно записать до 300 лидов.');
-      const time = timeFor(d.date); await saveLeads(b.fresh.map(x => ({ id: 'l' + uid(), oid: x.oid, price: x.price, gain: gainOf(x.price), date: d.date, time })));
+      const time = timeFor(d.date); await saveLeads(b.fresh.map(x => ({ id: 'l' + uid(), oid: x.oid, price: x.price, gain: gainOf(x.price), date: x.date || d.date, time: x.date ? x.time : time })));
       party(b.fresh.map(x => gainOf(x.price)));
       return `Записано: ${leadN(b.fresh.length)}, ${F.money(b.sum)}${b.old ? `. Уже были раньше: ${b.old}` : ''}`;
     },
