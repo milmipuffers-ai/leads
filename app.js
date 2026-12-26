@@ -105,32 +105,34 @@ function leadList() {
     ${ops.length ? `<p class="dim">${[...new Set(ops.filter(o => !o.off).map(o => o.price))].sort((x, y) => x - y).map(p => `${p ? 'По ' + p : 'Без цены'}: ${ops.filter(o => !o.off && o.price === p).length}`).join(' · ')}</p>
     <div class="rows leads"><div class="row h act"><span>Дата</span><span>ID заказа</span><span>Цена</span><span class="num">Заработал</span><span></span></div>${ops.slice(0, ui.lc.n).map(leadRow).join('')}</div>${ops.length > ui.lc.n ? `<button class="btn sm" style="margin-top:14px" data-do="lead-more">Показать ещё (${ops.length - ui.lc.n})</button>` : ''}` : `<p class="empty">${q ? 'Лида с таким ID нет.' : 'В эти дни лидов нет.'}</p>`}`;
 }
-// График как на бирже: свеча идёт от числа лидов прошлого дня к числу лидов этого дня, внизу столбики заработка
+// График: сколько закрыто и сколько отменено по дням, две ломаные на одной шкале
 const leadWatch = new ResizeObserver(() => { const el = $('#lead-chart'); if (el && el.clientWidth !== +el.dataset.w) leadChart(); });
-let candles = [];
+let spots = [];
+const LX = 34, daysOf = x => x.a === x.b ? F.dmy(x.a) : `${F.dm(x.a)} – ${F.dmy(x.b)}`;
 function leadChart() {
   const el = $('#lead-chart'); if (!el) return; leadWatch.disconnect(); leadWatch.observe(el);
-  const W = el.clientWidth, H = 320, t = today(); el.dataset.w = W; if (W < 50) return;
+  const W = el.clientWidth, H = 300, t = today(); el.dataset.w = W; if (W < 50) return;
   let [a, b] = lcRange(); if (b > t && a <= t) b = t; if (F.days(a, b) < 14) a = F.addDays(b, -29);
-  const n = F.days(a, b), R = 46, size = Math.max(1, Math.ceil(n / Math.floor((W - R) / 11))), by = {};
-  for (const o of st.leads) if (!o.off) { const x = by[o.date] ||= { n: 0, g: 0 }; x.n++; x.g += o.gain; }
-  const take = (from, k) => { let c = 0, g = 0; for (let i = 0; i < k; i++) { const x = by[F.addDays(from, i)]; if (x) { c += x.n; g += x.g; } } return [c, F.cents(g)]; };
-  candles = []; let prev = take(F.addDays(a, -size), size)[0];
-  for (let i = 0; i < n; i += size) { const d = F.addDays(a, i), k = Math.min(size, n - i), [c, g] = take(d, k); candles.push({ a: d, b: F.addDays(d, k - 1), o: prev, c, g }); prev = c; }
-  const last = candles.at(-1), diff = last.c - last.o, up = 'var(--up)', dn = 'var(--fall)', col = x => x.c >= x.o ? up : dn;
-  const top = Math.max(4, ...candles.map(x => Math.max(x.o, x.c))), st1 = Math.ceil(top / 4), max = st1 * 4, vmax = Math.max(1, ...candles.map(x => x.g));
-  const T = 14, B = 212, V0 = 288, V1 = 232, w = (W - R) / candles.length, bw = Math.min(16, Math.max(3, w * .66)), X = i => (i + .5) * w, Y = v => B - v / max * (B - T), each = Math.ceil(64 / w);
-  el.innerHTML = `<div class="head"><div><h2>Лиды / день</h2><p class="dim">${F.dm(a)} – ${F.dm(b)}${size > 1 ? `, свеча за ${daysN(size)}` : ''}</p></div><p class="tick" style="color:${col(last)}"><b>${last.c}</b> <span>${diff > 0 ? '▲ +' : diff < 0 ? '▼ −' : '= '}${Math.abs(diff)}${last.o ? ` (${diff < 0 ? '−' : '+'}${Math.round(Math.abs(diff) / last.o * 100)}%)` : ''}</span></p></div>
-    <div class="lchart"><svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="График лидов по дням с ${F.dm(a)} по ${F.dm(b)}, сейчас ${last.c}">
-    ${[0, 1, 2, 3, 4].map(i => `<line x1="0" x2="${W - R}" y1="${Y(i * st1)}" y2="${Y(i * st1)}" stroke="var(--rule)"/><text x="${W - R + 10}" y="${Y(i * st1) + 4}">${i * st1}</text>`).join('')}
-    ${candles.map((x, i) => { const y = Y(Math.max(x.o, x.c)), h = Math.max(2, Math.abs(Y(x.o) - Y(x.c))), v = x.g ? Math.max(2, x.g / vmax * (V0 - V1)) : 0; return `<g fill="${col(x)}"><rect x="${X(i) - bw / 2}" y="${y - (h === 2 ? 1 : 0)}" width="${bw}" height="${h}" rx="1.5"/><rect x="${X(i) - bw / 2}" y="${V0 - v}" width="${bw}" height="${v}" opacity=".45"/></g>${i % each ? '' : `<text x="${X(i)}" y="${H - 8}" text-anchor="${i ? 'middle' : 'start'}">${F.dm(x.a)}</text>`}`; }).join('')}
-    <line x1="0" x2="${W - R}" y1="${Y(last.c)}" y2="${Y(last.c)}" stroke="${col(last)}" stroke-dasharray="3 4"/><rect x="${W - R + 3}" y="${Y(last.c) - 11}" width="${R - 5}" height="22" rx="5" fill="${col(last)}"/><text class="now" x="${W - R / 2}" y="${Y(last.c) + 5}" text-anchor="middle">${last.c}</text><line id="lc-x" y1="${T}" y2="${V0}" stroke="var(--dim)" stroke-dasharray="4 4" visibility="hidden"/></svg><div class="tip" hidden></div></div>
-    <p class="hint">Зелёная свеча: закрыто столько же или больше, чем ${size > 1 ? 'в прошлый раз' : 'днём раньше'}. Красная: меньше. Столбики внизу: сколько заработано.</p>`;
+  // До первой записи считать нечего, поэтому начинаем с неё
+  const first = st.leads.reduce((m, o) => o.date < m ? o.date : m, '9999'); if (first <= b && first > a) a = first; if (a === b) a = F.addDays(b, -1);
+  const n = F.days(a, b), size = Math.max(1, Math.ceil(n / Math.floor((W - LX) / 9))), by = {};
+  for (const o of st.leads) { const x = by[o.date] ||= { on: 0, off: 0, g: 0 }; if (o.off) x.off++; else { x.on++; x.g += o.gain; } }
+  spots = []; for (let i = 0; i < n; i += size) { const p = { a: F.addDays(a, i), b: F.addDays(a, Math.min(i + size, n) - 1), on: 0, off: 0, g: 0 }; for (let d = p.a; d <= p.b; d = F.addDays(d, 1)) if (by[d]) for (const k of ['on', 'off', 'g']) p[k] += by[d][k]; spots.push(p); }
+  const top = Math.max(4, ...spots.map(x => Math.max(x.on, x.off))), raw = top / 5, ten = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 5, 10].map(k => k * ten).find(k => k >= raw)), lines = Math.ceil(top / step), max = lines * step;
+  const T = 10, B = H - 34, R = 10, X = i => LX + i / Math.max(1, spots.length - 1) * (W - LX - R), Y = v => B - v / max * (B - T), each = Math.ceil(62 / ((W - LX - R) / Math.max(1, spots.length - 1)));
+  const line = (k, c) => `<polyline class="${c}" points="${spots.map((x, i) => `${X(i).toFixed(1)},${Y(x[k]).toFixed(1)}`).join(' ')}"/>`;
+  el.innerHTML = `<div class="head"><div><h2>Лиды по дням</h2><p class="dim">${F.dm(a)} – ${F.dm(b)}${size > 1 ? `, точка за ${daysN(size)}` : ''}</p></div><div class="keys"><span><i class="on"></i>Закрыто</span><span><i class="off"></i>Отменено</span></div></div>
+    <div class="lchart"><svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Лиды по дням с ${F.dm(a)} по ${F.dm(b)}: закрыто ${spots.reduce((v, x) => v + x.on, 0)}, отменено ${spots.reduce((v, x) => v + x.off, 0)}">
+    ${Array.from({ length: lines + 1 }, (_, i) => `<line class="${i ? 'grid' : 'base'}" x1="${LX}" x2="${W - R}" y1="${Y(i * step)}" y2="${Y(i * step)}"/><text x="${LX - 10}" y="${Y(i * step) + 4}" text-anchor="end">${i * step}</text>`).join('')}
+    ${spots.map((x, i) => i % each ? '' : `<text x="${X(i)}" y="${H - 8}" text-anchor="${!i ? 'start' : i === spots.length - 1 ? 'end' : 'middle'}">${F.dm(x.a)}</text>`).join('')}
+    ${line('off', 'off')}${line('on', 'on')}<g id="lc-x" visibility="hidden"><line class="base" y1="${T}" y2="${B}"/><circle class="off" r="5"/><circle class="on" r="5"/></g></svg><div class="tip" hidden></div></div>`;
+  el.lay = { X, Y };
 }
 document.addEventListener('pointermove', e => {
-  const box = e.target.closest?.('.lchart'), all = $('.lchart'); if (!all) return; const tip = $('.tip', all), x = $('#lc-x'); if (!box) { tip.hidden = true; x.setAttribute('visibility', 'hidden'); return; }
-  const r = box.getBoundingClientRect(), w = (r.width - 46) / candles.length, i = Math.max(0, Math.min(candles.length - 1, Math.floor((e.clientX - r.left) / w))), c = candles[i], X = (i + .5) * w; x.setAttribute('x1', X); x.setAttribute('x2', X); x.setAttribute('visibility', 'visible');
-  tip.innerHTML = `<b>${c.a === c.b ? F.dmy(c.a) : F.dm(c.a) + ' – ' + F.dmy(c.b)}</b><div><span>Закрыто</span><span>${c.c}</span></div><div><span>Было до этого</span><span>${c.o}</span></div><div><span>Заработал</span><span>${M(c.g)}</span></div>`; tip.hidden = false; tip.style.left = Math.max(0, X + 14 + tip.offsetWidth > r.width ? X - 14 - tip.offsetWidth : X + 14) + 'px';
+  const all = $('.lchart'); if (!all) return; const box = e.target.closest?.('.lchart'), tip = $('.tip', all), g = $('#lc-x'); if (!box) { tip.hidden = true; g.setAttribute('visibility', 'hidden'); return; }
+  const { X, Y } = $('#lead-chart').lay, r = box.getBoundingClientRect(), i = Math.max(0, Math.min(spots.length - 1, Math.round((e.clientX - r.left - LX) / (X(1) - X(0))))), c = spots[i], x = X(i), l = $('line', g);
+  l.setAttribute('x1', x); l.setAttribute('x2', x); for (const k of ['on', 'off']) { const o = $('circle.' + k, g); o.setAttribute('cx', x); o.setAttribute('cy', Y(c[k])); } g.setAttribute('visibility', 'visible');
+  tip.innerHTML = `<b>${daysOf(c)}</b><div><span>Закрыто</span><span>${c.on}</span></div><div><span>Отменено</span><span>${c.off}</span></div><div><span>Заработал</span><span>${M(c.g)}</span></div>`; tip.hidden = false; tip.style.left = Math.max(0, x + 14 + tip.offsetWidth > r.width ? x - 14 - tip.offsetWidth : x + 14) + 'px';
 });
 let leadBusy = false;
 async function addLead() {
