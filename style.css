@@ -219,6 +219,11 @@ form:not(:has(.sums [value=own]:checked)) .ownsum{display:none}
 
 /* Компьютер: форма слева, список справа */
 .calls{display:grid;gap:18px;align-items:start}@media(min-width:1181px){.calls{grid-template-columns:minmax(380px,5fr) 7fr}.calls>.stack{position:sticky;top:26px}main{max-width:1560px}}
-.wage{width:100%;text-align:left}.wage:hover{background:var(--hover)}
 .calls>*,.calls .stack>.panel{grid-column:auto}
 .call.hot .acts .btn:not(.main){background:var(--btn)}
+
+/* Две плитки сверху, календарь рядом со списком */
+@media(min-width:1181px){.grid>.stat:not(:nth-child(1 of .stat)){grid-column:span 6}.grid>.stat:not(:nth-child(1 of .stat)) dd{font-size:min(46px,calc(140cqw / var(--n,8)));line-height:1.15}}
+@media(max-width:1180px){.grid>.stat:not(:nth-child(1 of .stat)){grid-column:span 12}}
+@media(min-width:1400px){.days2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 36px;align-items:start}.days2>.head{grid-column:1/-1}.days2 .lq{margin-top:0}}
+.hotbar .btn{flex:none}@media(max-width:560px){.hotbar{flex-wrap:wrap}}

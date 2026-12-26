@@ -37,7 +37,6 @@ async function saveItems(kind, list) {
 }
 const saveLeads = list => saveItems('lead', list.map(o => ({ id: o.id, m: o.date.slice(0, 7), oid: o.oid, price: o.price, gain: o.gain, date: o.date, time: o.time || '', note: o.note || '', off: o.off || null, del: o.del || null })));
 const saveLead = o => saveLeads([o]);
-const saveWage = o => saveItems('wage', [{ id: o.id, m: o.date.slice(0, 7), sum: o.sum, date: o.date, time: o.time || '', note: o.note || '', del: o.del || null }]);
 const saveNote = o => saveItems('note', [{ id: o.id, m: F.ymd(new Date(o.made)).slice(0, 7), who: o.who, text: o.text, at: o.at || null, done: o.done || null, res: o.done && o.res || null, made: o.made, del: o.del || null }]);
 
 let tt;
@@ -80,7 +79,6 @@ const leadIn = (a, b) => st.leads.filter(o => o.date >= a && o.date <= b), leadS
 const gainOf = p => L.tiers(st).find(t => t[0] === p)?.[1] || 0, leadPrice = () => gainOf(ui.lead.price) ? ui.lead.price : L.tierDef(st);
 // Сколько закрыто и сколько из них отменено
 const leadCount = l => { const off = l.filter(o => o.off).length; return leadN(l.length - off) + (off ? `, отменено ${off}` : ''); };
-const wageSum = () => F.cents(st.wages.reduce((s, o) => s + o.sum, 0)), wageLeft = () => F.cents(leadSum(st.leads) - wageSum());
 const findLead = id => st.leads.find(o => o.id === id), leadTwin = (oid, not) => st.leads.find(o => o.id !== not && o.oid.trim().toLowerCase() === oid.toLowerCase());
 const bulk = (text, price) => { const all = L.leadList(text, price, L.tiers(st)), fresh = all.filter(x => !leadTwin(x.oid)); return { fresh, old: all.length - fresh.length, sum: F.cents(fresh.reduce((s, x) => s + gainOf(x.price), 0)) }; };
 const leadRow = o => { const ts = L.tiers(st), std = ts.some(([p]) => p === o.price); return `<div class="row act${o.off ? ' gone' : ''}"><span class="dt">${F.dm(o.date)}<small>${esc((o.time || '').slice(0, 5))}</small></span><span class="cat"><span class="ic s${o.off ? ' n' : ''}">${ico(o.off ? 'x' : 'check')}</span><span>${esc(o.oid)}</span></span>
@@ -219,18 +217,16 @@ setInterval(tick, 5000);
 
 const PAGE = {
   leads() {
-    const l = ui.lead, t = today(), day = leadIn(t, t), mon = leadIn(...F.range({ kind: 'month', at: t })), left = wageLeft(), hot = lateNotes();
-    return `${copyOld() ? '<section class="panel hotbar"><div><b>Сохраните копию записей в файл: они лежат только в этом браузере.</b></div><button class="btn sm" data-do="copy-save">Сохранить копию</button></section>' : ''}${hot.length ? `<section class="panel hotbar"><div>${ico('bell')}<b>Пора перезвонить: ${esc(hot.length > 1 ? hot.length : title(hot[0]))}</b></div><a class="btn sm" href="#calls">Открыть</a></section>` : ''}<div class="grid">${stat('check', '', 'Сегодня', M(leadSum(day)), leadCount(day))}${stat('up', '', 'Этот месяц', M(leadSum(mon)), leadCount(mon))}${stat('wallet', '', 'Забрал', M(wageSum()), st.wages[0] ? `последний раз ${F.dmy(st.wages[0].date)}` : 'ещё не забирал')}${stat('layers', 'o', left < 0 ? 'Лишнее' : 'Осталось', M(Math.abs(left)), left < 0 ? 'забрано больше, чем по лидам' : 'ещё не забрано')}
+    const l = ui.lead, t = today(), day = leadIn(t, t), mon = leadIn(...F.range({ kind: 'month', at: t })), hot = lateNotes();
+    return `${copyOld() ? '<section class="panel hotbar"><div><b>Сохраните копию записей в файл: они лежат только в этом браузере.</b></div><button class="btn sm" data-do="copy-save">Сохранить копию</button></section>' : ''}${hot.length ? `<section class="panel hotbar"><div>${ico('bell')}<b>Пора перезвонить: ${esc(hot.length > 1 ? hot.length : title(hot[0]))}</b></div><a class="btn sm" href="#calls">Открыть</a></section>` : ''}<div class="grid">${stat('check', '', 'Сегодня', M(leadSum(day)), leadCount(day))}${stat('up', '', 'Этот месяц', M(leadSum(mon)), leadCount(mon))}
       <section class="panel"><div class="head"><h2>Записать закрытый лид</h2><button class="btn sm" data-do="lead-bulk">Вставить список</button></div><form id="lead-form" class="lead" novalidate>
         <label class="f">ID заказа<input id="lead-id" autocomplete="off" maxlength="60" value="${esc(l.id)}" placeholder="Введите ID"></label>
         <div class="tiers" role="group" aria-label="Цена заказа">${L.tiers(st).map(([p, g]) => `<button type="button" data-do="lead-p" data-v="${p}" aria-pressed="${!l.own && leadPrice() === p}"><b>${p}</b><span>${M(g)}</span></button>`).join('')}<button type="button" class="mini" data-do="lead-own" aria-pressed="${l.own}" aria-label="Свой лид: за сколько продал и сколько получу" title="Свой лид">💻</button><button type="button" class="mini" data-do="tiers" aria-label="Настроить цены" title="Настроить цены">⚙️</button></div>
         ${l.own ? `<div class="own"><label class="f">За сколько продал<input id="own-sold" inputmode="decimal" autocomplete="off" placeholder="Можно не писать" value="${esc(l.sold)}"></label><label class="f">Сколько получу<input id="own-gain" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(l.gain)}"></label></div>` : ''}
         <label class="f">Дата<input id="lead-date" type="date" value="${esc(l.date || t)}"></label>
         <button class="btn main" type="submit">${esc(leadGo())}</button></form></section>
-      <section class="panel c7"><div class="head"><h2>Календарь</h2>${ui.lc.a ? '<button class="btn sm" data-do="lc-all">Весь месяц</button>' : ''}</div>${leadCal()}
-      <label class="f lq">Поиск по ID<input id="lead-q" type="search" autocomplete="off" placeholder="Введите ID или его часть" value="${esc(ui.lc.q)}"></label><div id="lead-list"></div></section>
-      <section class="panel c5"><div class="head"><h2>Зарплата</h2><button class="btn main sm" data-do="wage">${ico('plus')}Забрал</button></div>
-      ${st.wages.slice(0, 50).map(o => `<button class="line wage" data-do="wage" data-v="${esc(o.id)}"><span>${F.dmy(o.date)}${o.note ? ` <span class="dim">${esc(o.note)}</span>` : ''}</span><span class="num pos">+${M(o.sum)}</span></button>`).join('') || '<p class="empty">Когда заберёте зарплату, нажмите «Забрал» и укажите сумму и день.</p>'}</section>
+      <section class="panel days2"><div class="head"><h2>Календарь</h2>${ui.lc.a ? '<button class="btn sm" data-do="lc-all">Весь месяц</button>' : ''}</div>${leadCal()}
+      <div><label class="f lq">Поиск по ID<input id="lead-q" type="search" autocomplete="off" placeholder="Введите ID или его часть" value="${esc(ui.lc.q)}"></label><div id="lead-list"></div></div></section>
       <section class="panel"><div id="lead-chart"></div></section></div>`;
   },
   calls() {
@@ -252,7 +248,7 @@ const PAGE = {
   },
 };
 // Копия в файл: единственная защита, если браузер потеряет записи
-const total = () => st.leads.length + st.notes.length + st.wages.length, stamped = () => Object.values(docs).reduce((n, d) => n + JSON.stringify(d).length, 0);
+const total = () => st.leads.length + st.notes.length, stamped = () => Object.values(docs).reduce((n, d) => n + JSON.stringify(d).length, 0);
 const copyOld = () => total() > 0 && stamped() !== saved.n && Date.now() - (saved.at || st.first) > 3 * 864e5;
 const copyLine = () => saved.at ? `Последняя копия: ${whenIs(saved.at)}.${stamped() !== saved.n ? ' После неё есть новые записи.' : ''}` : 'Копии ещё нет.';
 async function copySave() {
@@ -320,11 +316,6 @@ const FORM = {
       await saveLead({ id: 'l' + uid(), oid, price: x.price, gain: x.gain, date: d.date, time: timeFor(d.date) }); await saveNote({ ...findNote(id), done: Date.now(), res: 'won' }); party([x.gain]); return `Заказ ${oid}: ${F.money(x.gain)}`;
     },
   },
-  wage: {
-    html({ id }) { const o = st.wages.find(x => x.id === id), left = wageLeft(); return [o ? 'Изменить запись' : 'Забрал зарплату', `<label class="f">Сумма, ₴<input id="sum" name="sum" inputmode="decimal" autocomplete="off" required value="${o ? o.sum : left > 0 ? left : ''}"></label>${dateF('date', o?.date || today(), 'Когда забрал')}<label class="f">Комментарий<input id="note-f" name="note" autocomplete="off" maxlength="200" value="${esc(o?.note)}"></label>${!o && left > 0 ? `<p class="dim">По лидам осталось забрать ${M(left)}. Если забрали другую сумму, исправьте её.</p>` : ''}`, o ? 'Удалить' : null]; },
-    async save(d, { id }) { const sum = F.parseAmt(d.sum), o = st.wages.find(x => x.id === id); if (!(sum > 0)) fail('Введите сумму больше нуля.'); await saveWage({ id: id || 'w' + uid(), sum, date: d.date, time: timeFor(d.date, o), note: d.note.trim() }); return `Зарплата записана: ${F.money(sum)}, ${F.dmy(d.date)}`; },
-    del: ({ id }) => { const o = st.wages.find(x => x.id === id); return attempt(() => saveWage({ ...o, del: 1 }), 'Запись удалена', 'Вернуть', () => attempt(() => saveWage(o), 'Запись возвращена')); },
-  },
 };
 function show(kind, arg = {}) {
   const D = $('#dlg'), [name, body, del, ok = 'Сохранить'] = FORM[kind].html(arg); dlg = { kind, arg };
@@ -366,7 +357,7 @@ const DO = {
   'bell-on': async () => { const ok = await bell.on().catch(() => false); render(true); toast(ok ? 'Уведомления включены' : 'Уведомления не разрешены.'); },
   'bell-off': async () => { await bell.off(); render(true); toast('Уведомления выключены'); },
   'bell-test': async () => { if (!await bell.show('Уведомления работают', 'Так придёт напоминание о звонке.', 'test').catch(() => false)) toast('Не получилось показать. Проверьте настройки уведомлений браузера.'); },
-  wage: v => show('wage', { id: v }), 'copy-save': copySave,
+  'copy-save': copySave,
   'copy-load': () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { let t = ''; await attempt(async () => { t = await copyLoad(f.files[0]); }); render(true); if (t) toast(t); }; f.click(); },
 };
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-do]'); if (!b || b.tagName === 'SELECT') return; const k = b.dataset.k; DO[b.dataset.do]?.(b.dataset.v, b.dataset, b); if (k && !b.isConnected) document.querySelector(`[data-k="${k}"]`)?.focus(); });
@@ -382,11 +373,11 @@ addEventListener('hashchange', route);
 // ---------- связь ----------
 // Старые лиды из FORMA: добавляем только те, которых здесь ещё не было, даже среди удалённых
 async function bring(docs) {
-  const x = L.fromForma(docs, st), w = Object.entries(x.docs).filter(([id]) => id.startsWith('wage-')).reduce((n, [, d]) => n + Object.keys(d.items).length, 0);
+  const x = L.fromForma(docs, st);
   await BASE.put(x.docs);
-  return x.n || w ? `Перенёс из FORMA: ${leadN(x.n)}${w ? `, записей о зарплате: ${w}` : ''}` : 'Новых лидов в FORMA нет.';
+  return x.n ? `Перенёс из FORMA: ${leadN(x.n)}` : 'Новых лидов в FORMA нет.';
 }
-const take = d => { docs = d; st = L.build(docs); st.first = Math.min(Date.now(), ...st.leads.concat(st.wages).map(o => new Date(o.date + 'T12:00').getTime()), ...st.notes.map(o => o.made)); };
+const take = d => { docs = d; st = L.build(docs); st.first = Math.min(Date.now(), ...st.leads.map(o => new Date(o.date + 'T12:00').getTime()), ...st.notes.map(o => o.made)); };
 BASE.watch(d => { take(d); later(); });
 Promise.all([BASE.all(), BASE.get('saved')]).then(([d, s]) => { take(d); if (s) saved = s; ready = true; route(); tick(); }).catch(e => { console.error(e); $('#view').innerHTML = '<p class="empty">Записи в этом браузере не открылись. Закройте сайт и откройте снова.</p>'; });
 let shown = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) return; bell.look().catch(() => {}); tick(); if (shown !== today()) shown = today(); later(); });
